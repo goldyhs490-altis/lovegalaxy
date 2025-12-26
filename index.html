@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cosmic Love - Enhanced</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #020205; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        canvas { display: block; }
+        
+        /* UI Layer */
+        .ui-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        /* Magic Button */
+        #magic-btn {
+            pointer-events: auto;
+            cursor: pointer;
+            color: #fff;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 105, 180, 0.6);
+            padding: 15px 40px;
+            border-radius: 50px;
+            opacity: 0;
+            transform: scale(0.8) translateY(20px);
+            transition: all 0.5s ease;
+            box-shadow: 0 0 15px rgba(255, 105, 180, 0.4);
+            backdrop-filter: blur(5px);
+            display: none;
+        }
+        #magic-btn:hover {
+            background: rgba(255, 105, 180, 0.2);
+            box-shadow: 0 0 30px rgba(255, 105, 180, 0.8), inset 0 0 10px rgba(255, 105, 180, 0.5);
+            transform: scale(1) translateY(0);
+            border-color: #fff;
+        }
+
+        /* Final Message */
+        #final-message {
+            text-align: center;
+            opacity: 0;
+            display: none;
+            pointer-events: none;
+            transition: opacity 2s ease;
+        }
+        
+        h1 {
+            color: #ffffff;
+            font-size: 3rem;
+            font-weight: 300;
+            margin: 0;
+            text-shadow: 0 0 20px rgba(255, 105, 180, 0.8), 0 0 40px rgba(138, 43, 226, 0.6);
+            letter-spacing: 2px;
+        }
+
+        p.sub-text {
+            color: #ffb7b2;
+            font-size: 1.5rem;
+            margin-top: 15px;
+            letter-spacing: 4px;
+            font-weight: 300;
+        }
+
+        .heartbeat {
+            display: inline-block;
+            color: #ff1493;
+            font-weight: bold;
+            animation: beat 1.2s infinite ease-in-out;
+            text-shadow: 0 0 15px #ff1493;
+        }
+
+        @keyframes beat {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.15); opacity: 1; text-shadow: 0 0 30px #ff0055; }
+        }
+
+        #start-hint {
+            position: absolute;
+            bottom: 15%;
+            color: rgba(255,255,255,0.3);
+            font-size: 0.8rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            animation: pulseText 2s infinite;
+        }
+
+        @keyframes pulseText {
+            0%, 100% { opacity: 0.2; }
+            50% { opacity: 0.6; }
+        }
+    </style>
+    
+    <!-- GSAP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Post Processing Scripts (Essential for Bloom) -->
+    <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+</head>
+<body>
+
+    <div class="ui-container">
+        <div id="start-hint">Touch the Light</div>
+        <div id="magic-btn">Click to see a magic</div>
+        <div id="final-message">
+            <h1>Good Night Bhagyashri Ji</h1>
+            <p class="sub-text">I <span class="heartbeat">Love</span> You</p>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const PARTICLE_COUNT = 60000; // Increased for density
+        const PARTICLE_SIZE = 0.6;
+        
+        // Colors
+        const GALAXY_COLORS = [0xff00cc, 0x3300ff, 0x00ffff, 0xffcc00, 0xffffff]; 
+        const HUMAN_PALETTE = [0xffd700, 0xff69b4, 0x9370db, 0xffa500]; // Warm Gold, Pink, Purple
+        
+        // --- SCENE SETUP ---
+        const scene = new THREE.Scene();
+        // Deep fog for depth
+        scene.fog = new THREE.FogExp2(0x050505, 0.002);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 3000);
+        camera.position.z = 150;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        document.body.appendChild(renderer.domElement);
+
+        // --- POST PROCESSING (BLOOM) ---
+        const renderScene = new THREE.RenderPass(scene, camera);
+        
+        // Bloom Parameters: Strength, Radius, Threshold
+        const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+        bloomPass.strength = 1.8; // High glow
+        bloomPass.radius = 0.5;
+        bloomPass.threshold = 0; // Glow everything
+
+        const composer = new THREE.EffectComposer(renderer);
+        composer.addPass(renderScene);
+        composer.addPass(bloomPass);
+
+        // --- PARTICLE SYSTEM ---
+        
+        // 1. Texture Generator (Soft glow dot)
+        function createGlowTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 1)'); // Bright center
+            gradient.addColorStop(0.2, 'rgba(255, 255, 255, 0.8)');
+            gradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.2)');
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)'); // Fade out
+
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0,0,64,64);
+            
+            const tex = new THREE.Texture(canvas);
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        const initialPositions = new Float32Array(PARTICLE_COUNT * 3);
+        const targetPositions = new Float32Array(PARTICLE_COUNT * 3);
+        const colors = new Float32Array(PARTICLE_COUNT * 3);
+        const sizes = new Float32Array(PARTICLE_COUNT);
+
+        // Initial State: Single Pulsing Dot
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+            initialPositions[i * 3] = (Math.random() - 0.5) * 1;
+            initialPositions[i * 3 + 1] = (Math.random() - 0.5) * 1;
+            initialPositions[i * 3 + 2] = (Math.random() - 0.5) * 1;
+
+            colors[i*3] = 1; colors[i*3+1] = 1; colors[i*3+2] = 1; // White
+            sizes[i] = Math.random();
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(initialPositions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+        const material = new THREE.PointsMaterial({
+            size: PARTICLE_SIZE,
+            map: createGlowTexture(),
+            vertexColors: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            transparent: true
+        });
+
+        const particleSystem = new THREE.Points(geometry, material);
+        scene.add(particleSystem);
+
+        // --- GEOMETRY FUNCTIONS ---
+
+        // Helper: Simple Noise function for fake continents
+        function pseudoNoise(x, y, z) {
+            return Math.sin(x * 0.1) * Math.cos(y * 0.1) * Math.sin(z * 0.1);
+        }
+
+        // 1. Earth (Detailed with fake geography)
+        function generateEarth() {
+            const colorAttr = geometry.attributes.color;
+            const targetColorArr = new Float32Array(PARTICLE_COUNT * 3);
+            const r = 30;
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                // Sphere math
+                const phi = Math.acos(-1 + (2 * i) / PARTICLE_COUNT);
+                const theta = Math.sqrt(PARTICLE_COUNT * Math.PI) * phi;
+
+                const x = r * Math.cos(theta) * Math.sin(phi);
+                const y = r * Math.sin(theta) * Math.sin(phi);
+                const z = r * Math.cos(phi);
+
+                // Add slight layer variation for clouds vs ground
+                const isCloud = Math.random() > 0.85; // 15% Clouds
+                const radiusVar = isCloud ? r + 0.8 : r;
+
+                targetPositions[i * 3] = radiusVar * Math.cos(theta) * Math.sin(phi);
+                targetPositions[i * 3 + 1] = radiusVar * Math.sin(theta) * Math.sin(phi);
+                targetPositions[i * 3 + 2] = radiusVar * Math.cos(phi);
+
+                // Coloring Logic
+                let c = new THREE.Color();
+                if (isCloud) {
+                    c.setHex(0xffffff); // White Cloud
+                } else {
+                    // Procedural Continents
+                    const noise = Math.sin(x*0.15) + Math.cos(y*0.15) + Math.sin(z*0.15);
+                    if (noise > 0.5) {
+                        c.setHex(0x228B22); // Forest Green (Land)
+                    } else if (noise > 0.3) {
+                        c.setHex(0x2E8B57); // Sea Green (Coast)
+                    } else {
+                        c.setHex(0x00008B); // Deep Blue (Ocean)
+                    }
+                }
+                
+                targetColorArr[i*3] = c.r;
+                targetColorArr[i*3+1] = c.g;
+                targetColorArr[i*3+2] = c.b;
+            }
+            tweenColors(targetColorArr, 2);
+        }
+
+        // 2. Human Figure (Abstract & Beautiful)
+        function generateHuman() {
+            const targetColorArr = new Float32Array(PARTICLE_COUNT * 3);
+            
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                let x, y, z;
+                let col = new THREE.Color();
+
+                // Distribution: 20% Head, 20% Hair, 60% Shoulders/Chest
+                const r = Math.random();
+
+                if (i < PARTICLE_COUNT * 0.2) {
+                    // HEAD (Oval)
+                    const u = Math.random();
+                    const v = Math.random();
+                    const theta = 2 * Math.PI * u;
+                    const phi = Math.acos(2 * v - 1);
+                    const rad = 7;
+                    x = rad * Math.sin(phi) * Math.cos(theta);
+                    y = (rad * Math.sin(phi) * Math.sin(theta)) * 1.2 + 10; // Stretched vertically slightly
+                    z = rad * Math.cos(phi);
+                    col.setHex(HUMAN_PALETTE[0]); // Gold face area
+                } 
+                else if (i < PARTICLE_COUNT * 0.4) {
+                    // FLOWING HAIR (Abstract trails down)
+                    const theta = Math.random() * Math.PI; // Back half
+                    const rad = 7.5 + Math.random(); 
+                    x = rad * Math.cos(theta);
+                    y = 12 - (Math.random() * 15); // Flowing down
+                    z = rad * Math.sin(theta) - 2; // Behind head
+                    
+                    // Twist hair
+                    x += Math.sin(y * 0.5) * 2;
+                    col.setHex(HUMAN_PALETTE[2]); // Purple Hair
+                }
+                else {
+                    // SHOULDERS & CHEST (Gentle Curve)
+                    const width = 22;
+                    const u = (Math.random() - 0.5) * 2; // -1 to 1
+                    const v = Math.random(); // 0 to 1
+                    
+                    x = u * width;
+                    // Sophisticated curve for feminine shoulders
+                    const shoulderHeight = Math.cos(u * Math.PI / 1.5) * 5; 
+                    y = shoulderHeight - (v * 10) - 2; // Fade down
+                    z = (Math.random() - 0.5) * 6; // Depth
+
+                    col.setHex(Math.random() > 0.5 ? HUMAN_PALETTE[1] : HUMAN_PALETTE[3]); // Pink/Orange mix
+                }
+
+                targetPositions[i * 3] = x;
+                targetPositions[i * 3 + 1] = y;
+                targetPositions[i * 3 + 2] = z;
+
+                targetColorArr[i*3] = col.r;
+                targetColorArr[i*3+1] = col.g;
+                targetColorArr[i*3+2] = col.b;
+            }
+            tweenColors(targetColorArr, 3);
+        }
+
+        // 3. Final Galaxy (Rainbow Nebula)
+        function generateGalaxy() {
+            const targetColorArr = new Float32Array(PARTICLE_COUNT * 3);
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                // Galaxy Spiral Logic
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 10 + Math.pow(Math.random(), 2) * 250; // Concentrated center, wide edges
+                const arms = 5;
+                const spin = radius * 0.2;
+                
+                const finalAngle = angle + spin + (Math.PI/arms * Math.floor(Math.random()*arms));
+                
+                targetPositions[i * 3] = Math.cos(finalAngle) * radius;
+                targetPositions[i * 3 + 1] = (Math.random() - 0.5) * (radius * 0.2); // Flat disc
+                targetPositions[i * 3 + 2] = Math.sin(finalAngle) * radius;
+
+                // Color based on radius (Center hot, edges cool)
+                let c = new THREE.Color();
+                if (radius < 50) c.setHex(0xffaa00); // Center Gold
+                else if (radius < 100) c.setHex(0xff0066); // Mid Pink
+                else c.setHex(GALAXY_COLORS[Math.floor(Math.random() * GALAXY_COLORS.length)]);
+                
+                targetColorArr[i*3] = c.r;
+                targetColorArr[i*3+1] = c.g;
+                targetColorArr[i*3+2] = c.b;
+            }
+            tweenColors(targetColorArr, 2);
+        }
+
+        function tweenColors(targetArray, duration) {
+            gsap.to(geometry.attributes.color.array, {
+                endArray: targetArray,
+                duration: duration,
+                onUpdate: () => geometry.attributes.color.needsUpdate = true
+            });
+        }
+
+        // --- ANIMATION CONTROLLER ---
+        
+        let state = "DOT"; // DOT -> EARTH -> HUMAN -> GALAXY
+
+        // Helper for morphing positions
+        function morph(duration, ease) {
+            gsap.to(geometry.attributes.position.array, {
+                endArray: targetPositions,
+                duration: duration,
+                ease: ease || "power2.inOut",
+                onUpdate: () => geometry.attributes.position.needsUpdate = true
+            });
+        }
+
+        function nextState() {
+            if (state === "DOT") {
+                // 1. Explode to Earth
+                state = "EARTH";
+                document.getElementById('start-hint').style.display = "none";
+                
+                generateEarth();
+                morph(3, "elastic.out(1, 0.5)");
+                
+                // Auto Zoom in after formation
+                setTimeout(() => {
+                    gsap.to(camera.position, { z: 50, duration: 2.5, ease: "power2.inOut", onComplete: () => {
+                        // 2. Transform to Human
+                        state = "HUMAN";
+                        generateHuman();
+                        morph(3, "power3.inOut");
+                        
+                        // Show Button
+                        setTimeout(() => {
+                            const btn = document.getElementById('magic-btn');
+                            btn.style.display = "block";
+                            setTimeout(() => { btn.style.opacity = 1; }, 50);
+                        }, 2500);
+                    }});
+                }, 3500);
+            } 
+            else if (state === "HUMAN") {
+                // 3. Final Reveal
+                state = "GALAXY";
+                
+                // Hide button
+                const btn = document.getElementById('magic-btn');
+                btn.style.opacity = 0;
+                btn.style.pointerEvents = "none";
+
+                // Dramatic Camera Pull-back
+                gsap.to(camera.position, { z: 120, duration: 1, ease: "power2.in" });
+
+                // Explosion
+                generateGalaxy();
+                morph(2.5, "expo.out");
+
+                // Show Message
+                setTimeout(() => {
+                    const msg = document.getElementById('final-message');
+                    msg.style.display = "block";
+                    setTimeout(() => { msg.style.opacity = 1; }, 100);
+                }, 1000);
+            }
+        }
+
+        // --- EVENTS ---
+        window.addEventListener('click', (e) => {
+            if(state === "DOT") nextState();
+        });
+        
+        document.getElementById('magic-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if(state === "HUMAN") nextState();
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- RENDER LOOP ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            // Dynamic effects based on state
+            if (state === "DOT") {
+                // Heartbeat pulse
+                const scale = 1 + Math.sin(time * 4) * 0.1;
+                particleSystem.scale.set(scale, scale, scale);
+            } 
+            else if (state === "EARTH") {
+                particleSystem.rotation.y = time * 0.1; // Rotate Earth
+                particleSystem.scale.set(1,1,1);
+            }
+            else if (state === "HUMAN") {
+                particleSystem.rotation.y = Math.sin(time * 0.8) * 0.15; // Gentle sway
+            }
+            else if (state === "GALAXY") {
+                particleSystem.rotation.z = time * 0.05; // Galaxy spin
+            }
+
+            // Twinkle effect (modulating global size slightly)
+            material.size = PARTICLE_SIZE + Math.sin(time * 3) * (PARTICLE_SIZE * 0.2);
+
+            composer.render();
+        }
+
+        animate();
+
+    </script>
+</body>
+</html>
